@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>С Новым годом!</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing:border-box; }
+    :root { color-scheme:dark; background:#000; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; color:white; }
+    main {
+      position:fixed; inset:0; overflow:hidden;
+      top:max(env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));
+      bottom:max(env(safe-area-inset-bottom,0px),calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px)));
+      left:max(env(safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px));
+      right:max(env(safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px));
+    }
+    canvas { display:block; width:100%; height:100%; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  </style>
+  <script>
+    // Вне Telegram открытка работает полностью автономно.
+    if (location.protocol === 'https:' && /tgWebApp(?:Platform|Version|Data)=/.test(location.hash)) {
+      const library = document.createElement('script');
+      library.src = 'https://telegram.org/js/telegram-web-app.js?65';
+      library.async = true;
+      library.onload = () => window.dispatchEvent(new Event('snow-sdk'));
+      document.head.append(library);
+    }
+  </script>
+</head>
+<body>
+  <main><canvas aria-label="С Новым годом! 2027. Снежинки падают над ёлкой, салют складывается в два сердца. Обнимаю! Амир" role="img"></canvas></main>
+  <script>
+/* Сцена 960 × 1200. Время t в секундах. Сетку, снег и салют рисуем символами. */
+(() => {
+  'use strict';
+  const W = 960, H = 1200, CX = 36, COLS = 73, FPS = 15, LOOP = 12;
+  const { sin, cos, PI, round, floor, abs, min, max } = Math;
+  const TAU = 2 * PI;
+  const font = 'Menlo, Monaco, Consolas, "Liberation Mono", monospace';
+  const gray = Array.from({ length: 256 }, (_, i) => 'rgb(' + i + ',' + i + ',' + i + ')');
+  const mod = (x, p) => (x % p + p) % p;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ease = x => { x = min(1, max(0, x)); return x * x * (3 - 2 * x); };
+
+  // При каждом запуске снежинки и ветки располагаются одинаково.
+  function random(seed) {
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+  const pick = (rng, list) => list[floor(rng() * list.length)];
+
+  // В одной ячейке может быть только один знак. Последний перекрывает предыдущие.
+  const background = new Map(), sky = new Map(), front = new Map();
+  function put(layer, x, y, char, light, size = 21, weight = 700) {
+    const col = round(x), row = round(y);
+    if (col < 0 || col >= COLS || row < 0 || row >= 57) return;
+    const cell = row * COLS + col;
+    if (layer === sky && background.has(cell)) return;
+    layer.set(cell, { x: round(W / 2 + (x - CX) * 13), y: round(21 * (y + 0.5)),
+      char, light: min(255, max(0, round(light))), size, weight });
+  }
+  function line(layer, x, y, text, tone) {
+    for (let i = 0; i < text.length; i++) put(layer, x + i, y, text[i], tone);
+  }
+  function center(x, y, text, tone) {
+    line(background, x - floor(text.length / 2), y, text, tone);
+  }
+  function paint(ctx, layer) {
+    let lastSize = 0, lastWeight = 0, lastTone = -1;
+    for (const { x, y, char, light, size, weight } of layer.values()) {
+      if (char === ' ') continue;
+      if (lastSize !== size || lastWeight !== weight) {
+        ctx.font = weight + ' ' + size + 'px ' + font;
+        lastSize = size;
+        lastWeight = weight;
+      }
+      if (lastTone !== light) ctx.fillStyle = gray[lastTone = light];
+      ctx.fillText(char, x, y);
+    }
+  }
+
+  // Дальний лес, холмы и снежная поляна.
+  function forest() {
+    const rng = random(111);
+    for (let i = 0; i < 25; i++) {
+      const y = 34 + floor(6 * rng()), h = 2 + floor(5 * rng());
+      for (let j = 0; j < h; j++) {
+        center(i * 3, y - h + j, '/' + '^'.repeat(2 * floor(j / 2) + 1) + '\\', 62);
+      }
+    }
+    for (const [x, y, h] of [[0,40,11],[6,39,7],[20,38,10],[54,39,8],[69,40,12],[73,40,8]]) {
+      center(x, y - h, '^', 121);
+      for (let j = 1; j < h; j++) {
+        const snowy = j % 3 === 1;
+        center(x, y - h + j, '/' + (snowy ? '^' : '#').repeat(floor(j / 3) * 2 + 1) + '\\', snowy ? 121 : 62);
+      }
+    }
+    for (let x = 0; x < COLS; x++) {
+      const height = round(38.5 + 1.25 * sin(x / 5.5) + 0.4 * cos(x / 3));
+      for (let y = height; y < 46; y++) {
+        const depth = ((y - height) / (46 - height)) ** 0.44;
+        center(x, y, pick(rng, y === height ? '~~__-' : '..._~-=~'), mix(230, 29, depth));
+      }
+    }
+    for (const [x, y] of [[5,43],[16,44],[40,45],[55,44],[67,42]]) center(x, y, '*', 255);
+  }
+
+  function cabin() {
+    const row = (x, y, text, tone) => line(background, x, y, text, tone);
+    row(13, 31, '_||_', 237);
+    row(13, 32, '|##|', 110);
+    for (let y = 36; y <= 40; y++) row(3, y, '|============|', 130);
+    for (let j = 0; j < 6; j++) {
+      const edge = j === 1 ? '^' : '*';
+      center(10, 30 + j, '/' + '#'.repeat(2 * j + 1) + '\\', 130);
+      for (const sign of [-1, 1]) {
+        center(10 + sign * (j + 1), 30 + j, sign < 0 ? '/' : '\\', 255);
+        center(10 + sign * j, 30 + j, edge, 187);
+      }
+    }
+    row(2, 36, '/_______________\\', 253);
+    row(8, 37, '|^^|', 201);
+    row(8, 38, '|##|', 80);
+    row(8, 39, '|#o|', 110);
+    row(8, 40, '|__|', 117);
+    for (const x of [5, 13]) for (const y of [37, 38]) row(x, y, '  ', 0);
+    row(2, 41, '-~___~~___~~___~-', 223);
+  }
+
+  function snowman() {
+    const rows = [' _____ ', '|#####|', '|=====|', '_=======_', '/     \\', '(     )',
+      '\\_u_/', '=======', '/  o  \\', '(   o   )', '(   o   )', '\\_______/'];
+    const tones = [235,155,224,155,248,255,255,224,248,255,248,220];
+    rows.forEach((s, j) => center(61, 30 + j, s, tones[j]));
+    put(background, 63, 32, '*', 255, 26);
+    put(background, 61, 35.36, '>', 218, 18);
+    line(background, 63, 38, '||', 224);
+    line(background, 63, 39, '**', 214);
+    line(background, 55, 37, '\\', 177);
+    line(background, 56, 38, '\\', 177);
+    line(background, 53, 36, '-Y', 188);
+    for (let y = 35; y <= 37; y++) line(background, 67, y, '   ', 0);
+    center(66, 38, '/', 177);
+    center(67, 37, '/', 177);
+  }
+
+  const bulbs = [], twinkles = [];
+  function tree() {
+    const rng = random(99);
+    for (let y = 39; y <= 42; y++) center(CX, y, '|###|', 130);
+    const tiers = [[29,39,18,12],[24,33,14,9],[19,27,10,6],[15,21,6,3]];
+    tiers.forEach(([top, base, radius, n], tier) => {
+      for (let y = top; y <= base; y++) {
+        const v = (y - top) / (base - top);
+        const w = round(radius * (0.2 + 0.8 * v ** 1.25));
+        for (let dx = -w; dx <= w; dx++) {
+          const edge = abs(dx) === w;
+          let c = edge ? (dx < 0 ? '/' : '\\') : pick(rng, '^^*()v/\\x+');
+          if (y === base) c = pick(rng, 'v^V^v');
+          let tone = 66 + 67 * v + 58 * rng();
+          if (edge || y === base) tone = pick(rng, [222, 181, 196]);
+          if (abs(dx) === w - 1) tone = 157;
+          center(CX + dx, y, c, tone);
+        }
+      }
+      for (let dx = -n; dx <= n; dx++) {
+        const y = base - 2 - round((tier === 3 ? 0.85 : 1.30) * (dx / n) ** 2);
+        center(CX + dx, y, ' ', 0);
+        bulbs.push({ dx, y, tier, phase: (dx + n) / (2 * n), lamp: (dx + n) % 3 === 0 });
+      }
+      for (let dx = -radius + 2; dx < radius; dx += 4) {
+        center(CX + dx, base - 1, ' ', 0);
+        twinkles.push({ dx, y: base - 1, tier });
+      }
+    });
+  }
+
+  function presents() {
+    for (const [x, y, w, h, tone] of [[23,43,4,3,224],[47,43,4,3,164],[30,44,3,2,184],[40,44,3,2,224]]) {
+      for (let j = 0; j <= h; j++) {
+        const width = 2 * w - 1;
+        center(x, y - j, j === 0 || j === h ? '+' + '-'.repeat(width) + '+' : '|' + '#'.repeat(width) + '|', tone);
+        center(x, y - j, j < h ? '|' : '+', 255);
+      }
+      center(x, y - h - 1, '(_)X(_)', 244);
+    }
+  }
+
+  // Сохраняем неподвижные знаки на внутреннем холсте один раз.
+  let base, cursorX;
+  function build() {
+    forest();
+    cabin();
+    snowman();
+    tree();
+    presents();
+    base = document.createElement('canvas');
+    base.width = W;
+    base.height = H;
+    const ctx = base.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    paint(ctx, background);
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 43px ' + font;
+    ctx.fillText('2 0 2 7', W / 2, 66, 198);
+    ctx.font = '700 91px ' + font;
+    ctx.fillText('С Новым годом!', W / 2, 148, 884);
+    ctx.font = '700 68px ' + font;
+    const signature = 'Обнимаю! Амир';
+    const half = min(348, ctx.measureText(signature).width / 2);
+    ctx.fillText(signature, W / 2, 1080, 696);
+    ctx.fillText('>', W / 2 - half - 57, 1080);
+    cursorX = W / 2 + half + 32;
+  }
+
+  const rng = random(230);
+  const stars = Array.from({length: 84}, () => [1 + floor(71 * rng()), 10 + floor(22 * rng())]);
+  const flakes = Array.from({length: 138}, () => ({
+    x: -5 + rng() * 82, y: 36 * rng(), speed: rng() < 0.75 ? 1 : 2,
+    light: pick(rng, [132, 185, 241, 255]), char: pick(rng, '..+*'), size: pick(rng, [14, 16, 18, 21])
+  }));
+  function weather(t) {
+    const band = '* - - - + - - .';
+    for (const sign of [-1, 1]) for (let i = 0; i < band.length; i++) {
+      if (band[i] !== ' ') put(sky, CX + sign * (9 + i), 2.75, band[i], 220 + 28 * sin(TAU * t / 3 + i), 22);
+    }
+    stars.forEach(([x, y], i) => {
+      const a = 0.5 + 0.5 * sin(PI * t * (1 + i % 3) / 3 + i);
+      put(sky, x, y, a > 0.94 ? '+' : '.', mix(57, 255, a), 18);
+    });
+    for (const [x, y] of [[4,10],[23,11],[68,11],[51,10],[30,14],[20,21],[56,21],[5,24],[66,25]]) {
+      const a = 0.5 + 0.5 * cos(TAU * t / 3 + x);
+      put(sky, x, y, a > 0.65 ? '*' : '+', mix(114, 255, a), 20 + round(9 * a));
+    }
+    const comet = '*+---::...';
+    for (let i = 0; i < comet.length; i++) {
+      const a = mod(t + 0.25, LOOP) / 1.85 - i * 0.014;
+      if (a > 0 && a < 1) put(sky, 4 + 60 * a, 10 + 6 * a, comet[i], 290 - 25 * i, i ? 20 : 25);
+    }
+    flakes.forEach((p, i) => {
+      const y = 9 + (p.y + p.speed * 36 * t / LOOP) % 36;
+      const x = p.x + 1.6 * sin(t * PI * p.speed / 3 + i);
+      if (x < 0 || x > 72 || (abs(x - CX) < 4 && y < 15)) return;
+      const a = min(1, (y - 9) / 2, (45 - y) / 3);
+      put(sky, x, y, p.char, mix(28, p.light, a), p.size);
+    });
+  }
+
+  // Для салюта заранее считаем направления лучей и контуры двух сердец.
+  const bursts = [[1.3,13,17],[2.35,57,15],[4.15,66,23],[5.25,8,22],[7.1,56,17],
+    [7.45,16,17],[10.05,63,16],[-0.60,58,20],[-0.94,15,18]].map(([start,x,y], j) => {
+    const heart = j === 4 || j === 5;
+    const count = heart ? 40 : 18;
+    const rays = Array.from({length: count}, (_, k) => {
+      const a = TAU * k / count + (heart ? 0 : j * 0.09);
+      const r = (7.5 + 2.7 * rng()) * (k % 2 ? 1 : 0.78);
+      if (!heart) return [cos(a) * r, sin(a) * r * 0.62];
+      return [8.8 * sin(a) ** 3, -0.3355 * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a) + 1)];
+    });
+    return { start, x, y, heart, rays };
+  });
+  function fireworks(t) {
+    for (const {start, x, y, heart, rays} of bursts) {
+      const age = mod(t - start, LOOP);
+      if (age >= LOOP - 0.55) {
+        for (let i = 0; i < 4; i++) put(sky, x, y + (LOOP - age) * 10 / 0.55 + i, '*|:.'[i], 255 - 44 * i);
+      }
+      const a = age / (heart ? 2.94 : 2.26);
+      if (a > 1) continue;
+      rays.forEach(([dx, dy], k) => {
+        for (let trail = 0; trail < 3; trail++) {
+          const u = a - 0.055 * trail;
+          if (u < 0 || (heart && u > 0.24 && trail)) continue;
+          const v = 1 - ease((a - 0.43) / 0.57) - trail * 0.21;
+          if (v <= 0.04) continue;
+          const r = 1 - (1 - u) ** (heart ? 4 : 3);
+          let c = (u < 0.48 ? '*+.' : '+..')[trail];
+          if (heart && !trail) c = k % 2 ? '*' : '+';
+          put(sky, x + dx * r, y + dy * r + 3 * u * u, c, mix(18, k % 2 ? 275 : 241, v), trail ? 16 : 21);
+        }
+      });
+      if (a < 0.25) put(sky, x, y, '*', 255, 35);
+    }
+  }
+
+  function details(t) {
+    for (let i = 0; i < 7; i++) {
+      const a = (t / 4 + i / 7) % 1;
+      put(front, 14 + 1.6 * sin(a * 7) + a * 2, 31 - a * 7, ')~('[i % 3], mix(198, 20, a), 17 + round(8 * a), 400);
+    }
+    for (const x of [5, 13]) for (const y of [37, 38]) line(front, x, y, '##', 240 + 15 * cos(TAU * t + x));
+    for (const x of [60, 62]) put(front, x, 35, t % 4 < 0.18 ? '-' : 'o', 255);
+    line(front, 67, 36 + 0.53 * sin(TAU * t), '-Y/', 210);
+    for (const {dx, y, tier, phase, lamp} of bulbs) {
+      const lit = 0.68 + 0.32 * ease((t - 0.35 * tier - 0.3 * phase) / 0.42) * (1 - ease((t - 11.35) / 0.65));
+      const pulse = 0.76 + 0.24 * sin(t * TAU + dx * 0.7 + tier);
+      put(front, CX + dx, y, lamp ? (pulse > 0.84 ? '@' : 'O') : '~',
+        lamp ? 120 + 161 * pulse * lit : 100 + 146 * lit, lamp ? 23 : 20);
+    }
+    for (const {dx, y, tier} of twinkles) put(front, CX + dx, y, '*', 189 + 66 * sin(PI * t + dx + 2 * tier), 22);
+    const pulse = 0.5 + 0.5 * cos(PI * t);
+    ['*', '\\ | /', '- * + * -', '/ | \\', '*'].forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] !== ' ') put(front, CX + i - floor(row.length / 2), 10 + j, row[i], 207 + 46 * pulse, 22);
+      }
+    });
+    put(front, CX, 12, '*', 255, 38 + round(5 * pulse));
+    for (const d of [-1, 1]) put(front, CX + 5 * d, 12, pulse > 0.56 ? '+' : '.', 211 + 42 * pulse, 18);
+  }
+
+  window.drawSnowScene = function drawSnowScene(ctx, t) {
+    if (!base) build();
+    const frame = mod(floor(t * FPS + 1e-8), LOOP * FPS);
+    t = frame / FPS;
+    sky.clear();
+    front.clear();
+    weather(t);
+    fireworks(t);
+    details(t);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.drawImage(base, 0, 0, W, H);
+    paint(ctx, sky);
+    paint(ctx, front);
+    if (t % 1 < 0.55) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(cursorX, 1050, 35, 62);
+    }
+    ctx.restore();
+  };
+})();
+
+  </script>
+  <script>
+  (() => {
+    'use strict';
+    const canvas = document.querySelector('canvas');
+    const ctx = canvas.getContext('2d', {alpha:false});
+    let start = 0, lastFrame = -1, request = 0, tg = null, active = true;
+    const FPS = 15, interval = 12 * FPS;
+    // Размер ограничен для экономии памяти на телефоне. Картинка всегда видна целиком.
+    let width, height, scale, left, top;
+    function fit() {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const ratio = Math.min(3, window.devicePixelRatio || 1, 2000 / Math.max(r.width,r.height));
+      canvas.width = width = Math.max(1,Math.round(r.width*ratio));
+      canvas.height = height = Math.max(1,Math.round(r.height*ratio));
+      scale = Math.min(width/960,height/1200);
+      left = (width-960*scale)/2;
+      top = (height-1200*scale)/2;
+      lastFrame = -1;
+      render(performance.now());
+    }
+    function render(now) {
+      if (!width || !height) return;
+      const frame = Math.floor(Math.max(0,now-start)*FPS/1000) % interval;
+      if (frame === lastFrame) return;
+      lastFrame = frame;
+      const t=frame/FPS;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.fillStyle='#000';
+      ctx.fillRect(0,0,width,height);
+      ctx.setTransform(scale,0,0,scale,left,top);
+      // В высоком или широком окне снег продолжается за краями основной сцены.
+      if (top > scale*40 || left > scale*40) {
+        const w=width/scale, h=height/scale;
+        ctx.font='bold 20px Menlo, Monaco, Consolas, monospace';
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        for (let i=0;i<130;i++) {
+          const x=(i*701.77%w)-left/scale + 8*Math.sin(i+Math.PI*t/3);
+          const y=(i*239.1+t*h/12)%h-top/scale;
+          const margin=Math.max(-x,x-960,-y,y-1200);
+          if(margin<18) continue;
+          ctx.fillStyle='rgba(255,255,255,'+ (Math.min(1,(margin-18)/130)*(.21+.32*(1+Math.cos(i+Math.PI*t/3))))+')';
+          ctx.fillText(['.','*','.','+'][i%4],x,y);
+        }
+      }
+      window.drawSnowScene(ctx,t+7.65);
+    }
+    function tick(now) {
+      request=0;
+      if (!active || document.hidden) return;
+      render(now);
+      request=requestAnimationFrame(tick);
+    }
+    function pause() { active=false; cancelAnimationFrame(request); request=0; }
+    function restart() {
+      pause();
+      if (document.hidden) return;
+      active=true;
+      start=performance.now();
+      lastFrame=-1;
+      fit();
+      request=requestAnimationFrame(tick);
+    }
+    function connect() {
+      const app=window.Telegram?.WebApp;
+      if (!app || tg === app) return;
+      tg=app;
+      const supported=v=>app.isVersionAtLeast?.(v);
+      if (supported('6.9')) app.setHeaderColor('#000000');
+      if (supported('6.1')) app.setBackgroundColor('#000000');
+      if (supported('7.10')) app.setBottomBarColor('#000000');
+      app.onEvent('activated',restart);
+      app.onEvent('deactivated',pause);
+      app.onEvent('viewportChanged',fit);
+      app.onEvent('safeAreaChanged',fit);
+      app.onEvent('contentSafeAreaChanged',fit);
+      app.expand();
+      restart();
+      app.ready();
+    }
+    window.addEventListener('snow-sdk',connect);
+    window.addEventListener('resize',fit);
+    window.addEventListener('pageshow',restart);
+    window.addEventListener('pagehide',pause);
+    document.addEventListener('visibilitychange',()=>document.hidden ? pause() : restart());
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
+    restart();
+    connect();
+  })();
+  </script>
+</body>
+</html>
