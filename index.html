@@ -348,10 +348,15 @@
     'use strict';
     const canvas = document.querySelector('canvas');
     const ctx = canvas.getContext('2d', {alpha:false});
-    let start = 0, lastFrame = -1, request = 0, tg = null, active = true;
+    let start = 0, lastFrame = -1, timer = null, tg = null;
     const FPS = 15, interval = 12 * FPS;
     // Размер ограничен для экономии памяти на телефоне. Картинка всегда видна целиком.
     let width, height, scale, left, top;
+    const dots = Array.from({length:130},(_,i) => {
+      const x = Math.sin((i+1)*12.9898) * 43758.5453;
+      const y = Math.sin((i+1)*78.233) * 9237.4968;
+      return [x-Math.floor(x),y-Math.floor(y)];
+    });
     function fit() {
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
@@ -380,9 +385,9 @@
         ctx.font='bold 20px Menlo, Monaco, Consolas, monospace';
         ctx.textAlign='center';
         ctx.textBaseline='middle';
-        for (let i=0;i<130;i++) {
-          const x=(i*701.77%w)-left/scale + 8*Math.sin(i+Math.PI*t/3);
-          const y=(i*239.1+t*h/12)%h-top/scale;
+        for (let i=0;i<dots.length;i++) {
+          const x=(dots[i][0]*w)-left/scale + 8*Math.sin(i+Math.PI*t/3);
+          const y=(dots[i][1]*h+t*h/12)%h-top/scale;
           const margin=Math.max(-x,x-960,-y,y-1200);
           if(margin<18) continue;
           ctx.fillStyle='rgba(255,255,255,'+ (Math.min(1,(margin-18)/130)*(.21+.32*(1+Math.cos(i+Math.PI*t/3))))+')';
@@ -391,21 +396,17 @@
       }
       window.drawSnowScene(ctx,t+7.65);
     }
-    function tick(now) {
-      request=0;
-      if (!active || document.hidden) return;
-      render(now);
-      request=requestAnimationFrame(tick);
+    function pause() {
+      if (timer !== null) clearInterval(timer);
+      timer=null;
     }
-    function pause() { active=false; cancelAnimationFrame(request); request=0; }
     function restart() {
       pause();
-      if (document.hidden) return;
-      active=true;
       start=performance.now();
       lastFrame=-1;
       fit();
-      request=requestAnimationFrame(tick);
+      // Не полагаемся на получение пары событий фокуса в Telegram WebView.
+      timer=setInterval(()=>render(performance.now()),1000/FPS);
     }
     function connect() {
       const app=window.Telegram?.WebApp;
@@ -416,7 +417,6 @@
       if (supported('6.1')) app.setBackgroundColor('#000000');
       if (supported('7.10')) app.setBottomBarColor('#000000');
       app.onEvent('activated',restart);
-      app.onEvent('deactivated',pause);
       app.onEvent('viewportChanged',fit);
       app.onEvent('safeAreaChanged',fit);
       app.onEvent('contentSafeAreaChanged',fit);
@@ -428,7 +428,7 @@
     window.addEventListener('resize',fit);
     window.addEventListener('pageshow',restart);
     window.addEventListener('pagehide',pause);
-    document.addEventListener('visibilitychange',()=>document.hidden ? pause() : restart());
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) restart()});
     if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
     restart();
     connect();
