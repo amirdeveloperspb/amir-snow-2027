@@ -610,11 +610,33 @@
   function cursor(c,x,y,step){
     c.fillRect(x+.03*step,y+.465*step,.64*step,.15*step);
   }
-  const rise=.89;
-  // Порядок старта задаётся для каждой буквы. Первым улетает #.
-  const jump=[14.82,99,14.82,14.53,14.53,14.05,14.05,
-              13.63,13.63,13.14,12.58,12.09,11.55,
-              10.83,10.17,9.52,8.05,10.53,11.21];
+  // На длинном экране расстояние до верхнего края не растёт бесконечно.
+  const inset=h=>min(h*.19,270);
+  const firstLine=h=>600-h/2+inset(h);
+  const lineGap=182;
+  // Индекс в надписи, момент толчка, высота и отклонение в сторону.
+  // У коротких прыжков высота дана в шагах шрифта. Высокие выходят за край.
+  const over='over';
+  const cues=[
+    [16, 8.05, .93,  -8], // #
+    [13, 9.14, .55,  12], // *
+    [ 0, 9.57, over,-44], // С
+    [17, 9.85, .72,  13], // o
+    [ 9,10.39,1.34, -22], // д
+    [ 5,10.47, over, 52], // ы
+    [14,10.86, .48,  -6], // +
+    [18,11.52,1.54,  27], // *
+    [ 3,11.55, .81, -17], // о
+    [12,11.72, .62,  16], // !
+    [ 7,12.23,1.98,  -9], // г
+    [15,12.49, .66, -17], // x
+    [ 2,12.50, over,-58], // Н
+    [ 8,13.16, .86,  17], // о
+    [ 6,13.24, over, 72], // м
+    [10,13.96,1.50, -26], // о
+    [ 4,13.99, over, -9], // в
+    [11,14.05, .80,  32]  // м
+  ];
   const additions=[5.74,5.99,6.21,6.50,6.75,7.02];
   const holds=[
     [.56,'',''],[1.17,'С',''],[1.28,'С ',''],[1.55,'С Н',''],[1.72,'С Но',''],
@@ -631,12 +653,26 @@
     return {start:480-(n-1)*step/2, step};
   }
   function home(index,t){
-    if(index<7) return [480+(index-3)*95,502,95];
+    if(index<7) return [480+(index-3)*95,0,95];
     const {start,step}=spacing(t);
-    return [start+(index-7)*step,695,step];
+    return [start+(index-7)*step,lineGap,step];
   }
-  function title(c,t,top){
-    if(t<.56 || t>15.73) return;
+  // Для каждого знака и его снежинки хранится одна общая вершина прыжка.
+  const seeds=cues.map(([i,at,height,lean])=>{
+    const [x,y,size]=home(i,8);
+    const z=i===16?.96:.11+.88*random(i+4);
+    const lift=height===over ? null : height*size;
+    const rise=height===over ? .84+.08*random(i) : .38*Math.sqrt(lift/66);
+    return {i,x,y,size,z,at,lift,lean,rise,birth:at+rise,
+      lead:i===16?.68:.21+.22*random(i+36),
+      dip:i===16?8:4+6*random(i+125),
+      ch:i>=13?letters[i]:'*+*o+x'[i%6]};
+  });
+  const lastJump=max(...seeds.map(s=>s.birth));
+  const apex=(s,h)=>s.lift===null ? 600-h/2-62 : firstLine(h)+s.y-s.lift;
+  function title(c,t,h){
+    if(t<.56 || t>lastJump) return;
+    const base=firstLine(h);
     let state=0;
     while(state+1<holds.length && t>=holds[state+1][0])state++;
     const [at,a,b]=holds[state];
@@ -645,46 +681,38 @@
     if(t<5.7){
       c.save();
       c.globalAlpha=1-ramp(t,5.08,5.70);
-      terminal(c,'>',85,502,84);
+      terminal(c,'>',85,base,84);
       c.restore();
     }
-    for(let i=0;i<letters.length;i++){
+    for(const s of seeds){
+      const {i,at:launch,rise,lead,dip,lean}=s;
       const ch=i<7?a[i]:b[i-7];
-      if(!ch || ch===' ')continue;
+      if(!ch || t>=s.birth)continue;
       let [x,y,size]=home(i,t);
-      const age=t-jump[i], lead=i===16?.78:.34;
-      if(age>=rise)continue;
+      const age=t-launch;
       if(age>=-lead && age<0){
         const f=1+age/lead;
-        x+=sin(f*lead*63)*(i===16?10:6)*sin(PI*f);
-        y+=sin(f*lead*47)*4*sin(PI*f)+19*ramp(f,.54,1);
+        x+=sin(f*lead*56)*(i===16?7:4)*sin(PI*f);
+        y+=sin(f*lead*42)*2*sin(PI*f)+dip*ramp(age,-.14,0);
       }
       if(age>=0){
-        const u=age/rise;
-        const arc=1.48*u-.48*u*u;
-        y=mix(y+19,top-125,arc);
-        x+=42*sin(PI*u)*cos(i*13.4);
+        // Парабола гасит вертикальную скорость точно в верхней точке.
+        const progress=1-(1-age/rise)**2;
+        y=mix(y+dip,apex(s,h)-base,progress);
+        x+=lean*ease(age/rise);
       }
-      terminal(c,ch,x,y,size);
+      terminal(c,ch,x,base+y,size);
     }
     if(t<7.16 && (t-at<.34 || (t-at)%.70>.53)){
       const down=t>=2.55;
       const {start,step}=spacing(t);
       const x=down ? start+(b.length-.48)*step : 480+(a.length-3.48)*95;
-      cursor(c,x,down?695:502,down?step:95);
+      cursor(c,x,base+(down?lineGap:0),down?step:95);
     }
   }
 
   // У каждой снежинки своя скорость и глубина. Дочерние знаки начинают
   // путь в той же точке, затем расходятся за счёт разных фаз косинуса.
-  const seeds=[];
-  for(let i=0;i<letters.length;i++){
-    if(i===1)continue;
-    const x=home(i,8)[0];
-    const z=i===16?.96:.11+.88*random(i+4);
-    const birth=jump[i]+rise+.27;
-    seeds.push({i,x,z,birth,ch:i>=13?letters[i]:'*+*o+x'[i%6]});
-  }
   const dust=Array.from({length:420},(_,n)=>{
     const i=500+13*n;
     return {x:random(i+1),z:random(i+2),birth:13.9+random(i+3)*17.2,
@@ -696,7 +724,7 @@
     c.fillText(ch,x,y);
   };
   function snow(c,t,w,h,near){
-    if(t<9.21)return;
+    if(t<seeds[0].birth)return;
     const top=600-h/2, left=480-w/2;
     const portrait=ramp(t,40.5,41.8)-ramp(t,43.1,44);
     const signing=ramp(t,54.7,55.55);
@@ -708,21 +736,43 @@
     }
     const frontFade=1-.70*ramp(t,20,25)+.27*ramp(t,52,57);
     c.save(); c.fillStyle='#fff';
-    for(const {i,x,z,birth,ch} of seeds){
+    for(const s of seeds){
+      const {i,x,z,birth,ch,size:original,lean}=s;
       if((z>.72)!==near) continue;
-      const a=t-birth;
-      if(a<=0)continue;
+      const age=t-birth;
+      if(age<0)continue;
       const period=18-9*z;
-      const u=(a/period)%1;
-      const y=top-52+(h+104)*(u-.021*sin(u*PI*2));
+      const firstPass=age<period+.78;
+      const a=max(0,age-.78);
+      const u=firstPass ? age/(period+.78) : (a/period)%1;
+      // Знак и снежинка встречаются в одной точке с нулевой скоростью.
+      // Сопротивление воздуха плавно ограничивает скорость падения.
+      const peak=apex(s,h);
+      const fall=s=>s-.33*(1-Math.exp(-s/.33));
+      const y=firstPass ? mix(peak,top+h+52,fall(age)/fall(period+.78))
+                        : top-52+(h+104)*(u-.021*sin(u*PI*2));
       const phase=i*2.88;
-      const angle=phase+a*(.87+.65*random(i));
+      const clock=firstPass ? age-.78*ramp(age,0,2.1) : a;
+      const angle=phase+clock*(.87+.65*random(i));
       const amp=(39+27*z);
-      const drift=amp*(cos(angle)-cos(phase));
-      const X=x+drift+33*sin(.5*a);
+      const drift=amp*(cos(angle)-cos(phase))+33*sin(.5*clock);
+      const X=x+lean*(1-ramp(age,1,4))+drift*(firstPass?ramp(y-peak,0,165):1);
       const size=(12+z*z*51)*(1-.39*ramp(t,19,25));
-      const alpha=(near?frontFade:1)*(.33+.66*z)*(1-ramp(u,.95,1))*ramp(u,0,.03);
-      flake(ch,X,y,size,alpha);
+      const alpha=(near?frontFade:1)*(.33+.66*z)*(1-ramp(u,.95,1));
+      if(firstPass){
+        const shrink=s.lift===null ? 1 : ramp(age,.06,.93);
+        const step=mix(original,.81*size,shrink);
+        const turn=letters[i]===ch || s.lift===null ? 1 : ramp(age,.02,.31);
+        const opacity=mix(1,alpha,shrink);
+        if(turn<1){
+          c.globalAlpha=opacity*(1-turn);
+          terminal(c,letters[i],X,y,step);
+        }
+        c.globalAlpha=opacity*turn;
+        terminal(c,ch,X,y,step);
+      } else {
+        flake(ch,X,y,size,alpha*ramp(u,0,.03));
+      }
       if(i%3===0)continue;
       const b=a-1.6-.85*random(i+6);
       if(b<=0)continue;
@@ -975,7 +1025,7 @@
     // Не тратим время первого кадра на рисунки, которые понадобятся позже.
     for(let i=0;i<5;i++)if(t>10+i*1.6)build(i);
     snow(c,t,w,h,false);
-    title(c,t,600-h/2);
+    title(c,t,h);
     fireworks(c,t);
     reels(c,t);
     snow(c,t,w,h,true);
