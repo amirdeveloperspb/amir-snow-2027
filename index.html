@@ -34,7 +34,7 @@
   </script>
 </head>
 <body>
-  <main><canvas aria-label="С Новым годом! Буквы превращаются в снег. На ёлке мелькают 2027, снеговик и портрет Амира. Загораются гирлянды и два сердца. Обнимаю! Амир" role="img"></canvas></main>
+  <main><canvas aria-label="С Новым годом! Буквы превращаются в снег. Пока растёт ёлка, на ней мелькают снеговик, цифры 2027 и портрет Амира. Загораются гирлянды и два сердца. Обнимаю! Амир" role="img"></canvas></main>
   <script>
 // Портрет из символов. Центр каждой строки находится на оси ёлки.
 (() => {
@@ -400,10 +400,11 @@
         color:edge?'#708499':band?bg[2]:pick(bg)
       };
     }));
-    // Рисунки смещены вниз. В верхних рядах остаётся узор.
+    // Снеговик целиком помещается в первых 53 рядах. Под цифрами
+    // остаётся место для салютов, которые въедут на нижних лентах.
     function letter(x,y,ch,color,size=17) {
-      const px=480+(x-480)*(which===0 ? .524 : .598);
-      const py=which===0 ? (y>800 ? 555+.486*y : 475+.47*y) : 363+.601*y;
+      const px=480+(x-480)*(which===0 ? .524 : .475);
+      const py=which===0 ? (y>800 ? 555+.486*y : 475+.47*y) : 270+.438*y;
       const r=round((py-208)/10.85), i=radius(r)+round((px-480)/5.5);
       if(r<0||r>=rows.length||i<0||i>2*radius(r)) return;
       rows[r][i]={ch,color};
@@ -596,8 +597,9 @@
       }
     }
     // Снежная вышивка у макушки.
-    if(which!==2) for(let r=0;r<20;r++)for(let i=0;i<=2*radius(r);i++){
-      const x=abs(i-radius(r)),y=abs(r-12);
+    const center=which===1?6:12;
+    if(which!==2) for(let r=0;r<center+4;r++)for(let i=0;i<=2*radius(r);i++){
+      const x=abs(i-radius(r)),y=abs(r-center);
       if(x===0 || y===0 && x<10 || x===2*y && y<4 || (x===4 || x===7) && y===1){
         rows[r][i]={ch:x===0 && y===0?'@':pick('x*+'),color:snow[1+round(3*random())]};
       }
@@ -923,8 +925,13 @@
   const N=81, cw=6, ch=12, full=2*N-1;
   const length=r=>2*window.firRadius(r)+1;
   const ribbon=r=>max(45,length(r));
-  const times=[29,35.65,42.4];
-  const shown=r=>19.8+r*.081;
+  // Снеговик, 2027 и портрет попадают в кадр, пока ещё растут ветви.
+  const times=[26.6,34.9,42.5];
+  // Сначала растим макушку по 10 строк в секунду. Чем шире ярусы,
+  // тем больше времени даём им раскрыться. Последняя лента входит в 44,1 с.
+  const growth=r=>max(0,(r-38)/(N-1-38));
+  const shown=r=>19.8+.1*r+16.3*growth(r)**2.5;
+  const revealed=r=>shown(r)+.17+.23*growth(r);
   // Снимаем тягу по очереди. При постоянном трении скорость падает
   // линейно, поэтому за время выбега ряд проходит v * coast / 2 клеток.
   const coast=3.2;
@@ -985,8 +992,10 @@
     const rand=id=>random(r*157+id+273);
     const travelTime=stop(r)-times[0]-coast/2;
     const minStep=min(times[1]-times[0],times[2]-times[1],stop(r)-times[2]-coast/2);
-    const lower=max(13,(n+12)/minStep);
-    const distance=round(travelTime*mix(lower,39,rand(83)));
+    // Между рисунками оставляем запас, чтобы даже длинные ряды
+    // помещались целиком. Скорость выбираем один раз на всю ленту.
+    const lower=max(10.65,(n+6)/minStep);
+    const distance=round(travelTime*mix(lower,30.6,rand(83)));
     const speed=distance/travelTime;
     const origin=times.map(t=>round((t-times[0])*speed));
     origin.push(distance);
@@ -1006,7 +1015,7 @@
       const x=origin[i];
       fill(prev,x);
       prev=x+n;
-      pieces.push({x,to:prev,id:[0,1,2,4][i],start:0});
+      pieces.push({x,to:prev,id:[1,0,2,4][i],start:0});
     }
     function position(t){
       if(t<=motorOff(r))return (t-times[0])*speed;
@@ -1028,7 +1037,7 @@
       const len=length(r), y=r*ch, travel=position(t);
       const pos=round(travel), shift=round((travel-pos)*cw);
       const dx=(N-window.firRadius(r))*cw+shift;
-      frame.globalAlpha=ramp(t,shown(r),shown(r)+.17);
+      frame.globalAlpha=ramp(t,shown(r),revealed(r));
       // Копируем только целые знаки, ровно len штук даже на стыках.
       for(const p of pieces){
         if(p.to<=pos)continue;
