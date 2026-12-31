@@ -522,6 +522,68 @@
           ink(x,y,snow,.84-(Y-650)/65,'+*~:x');
         }
       }
+    } else if(which===2){
+      // Цветная рамка портрета. На лентах она всегда едет вместе с лицом.
+      const pine=['#0f453b','#125c49','#137553','#239065','#45ae70','#95cf9d'];
+      const put=(x,r,ch,color)=>{
+        if(r>=0 && r<81 && abs(x)<=radius(r))rows[r][radius(r)+x]={ch,color};
+      };
+      // Заснеженные еловые лапы и цепочки тёплых огоньков.
+      for(let r=0;r<81;r++)for(let x=-radius(r);x<=radius(r);x++){
+        const d=abs(x), v=sin(.47*d+.89*r)+cos(.36*d-.50*r);
+        const j=round(1.33+.53*v+random());
+        const edge=d>=radius(r)-1;
+        const lamp=random();
+        if(lamp<.064)put(x,r,pick('*o+'),pick([gold[2],gold[3],snow[2]]));
+        else if(edge && random()<.47)put(x,r,pick('*+x'),pine[5]);
+        else put(x,r,pick(x<0?'YV#x<%/*':'YV#x>%\\*'),pine[j]);
+      }
+      for(const [r,w] of [[14,26],[28,42],[39,55],[50,67],[64,79],[74,66]]){
+        for(let x=-w;x<=w;x++){
+          const u=x/w,y=round(r+4.5*(1-u*u)+1.8*u+.22*sin(x/2));
+          put(x,y,x%3?'o':'@',gold[x%3?1:3]);
+          if(x%6===0)put(x,y+1,'*',gold[2]);
+        }
+      }
+      // Стеклянные шары. Плотность знака и оттенок меняются по сфере.
+      function ball(x,y,rad,colors,stripe){
+        const top=y-floor(rad/2);
+        for(let r=top-4;r<top;r++)put(x,r,'|',gold[2]);
+        for(let i=-1;i<=1;i++)put(x+i,top-1,'=',gold[3]);
+        for(let j=-floor(rad/2);j<=rad/2;j++)for(let i=-rad;i<=rad;i++){
+          const u=i/rad,v=2*j/rad,a=u*u+v*v;
+          if(a>1.05)continue;
+          const bright=.58*sqrt(max(0,1-a))-.36*u-.41*v;
+          const k=round(4*max(0,min(.79,bright)));
+          const frost=stripe && j===1+round(.6*cos(i*.77));
+          const shine=hypot(u+.38,v+.45)<.25;
+          put(x+i,y+j,shine?'*':frost?'x':pick('%#M@8'),shine?gold[4]:frost?gold[3]:colors[k]);
+        }
+      }
+      // Снежинка из восьми лучей над волосами.
+      const crystal=[
+        '          *          ',
+        '       +  #  +       ',
+        '   *  * **#** *  *   ',
+        '    * **  #  ** *    ',
+        ' +   ** * # * **   + ',
+        '  **   **###**   **  ',
+        '*#########@#########*'
+      ];
+      for(let j=-6;j<=6;j++){
+        [...crystal[6-abs(j)]].forEach((ch,i)=>{
+          if(ch!==' ')put(i-10,j+10,ch,hypot(i-10,2*j)<3?gold[3]:snow[3]);
+        });
+      }
+      ball(-16,18,4,reds,false);
+      ball(17,19,4,reds,false);
+      ball(-46,54,5,gold,false);
+      ball(47,54,5,gold,false);
+      ball(-49,65,10,reds,true);
+      ball(53,66,10,reds,true);
+      ball(-29,75,5,reds,false);
+      ball(31,74,5,reds,false);
+
     } else {
       // Жаккардовый узор заполняет промежутки между сюжетами.
       const sets=[snow,reds,snow,gold];
@@ -614,7 +676,7 @@
   const inset=h=>min(h*.19,270);
   const firstLine=h=>600-h/2+inset(h);
   const lineGap=182;
-  // Индекс в надписи, момент толчка, высота и отклонение в сторону.
+  // Индекс в надписи, время начала прыжков, высота и отклонение в сторону.
   // У коротких прыжков высота дана в шагах шрифта. Высокие выходят за край.
   const over='over';
   const cues=[
@@ -668,6 +730,61 @@
       dip:i===16?8:4+6*random(i+125),
       ch:i>=13?letters[i]:'*+*o+x'[i%6]};
   });
+  // Каждая закрашенная клетка буквы становится отдельным знаком.
+  // Сначала ещё можно прочесть форму буквы, затем знаки отпрыгивают
+  // по одному. Время и траектория воспроизводятся при каждом запуске.
+  const bits=[];
+  const shards='**+*x+#o@%/+*<>';
+  for(const s of seeds){
+    if(s.i>=12)continue;
+    s.cells=true;
+    s.crack=8.32+(s.at-9.57)*.64;
+    const unit=s.size/8.6;
+    for(const [x,y,w] of strokes[letters[s.i]])for(let k=0;k<w;k++){
+      const n=bits.length*27+1703;
+      const u=id=>random(n+id);
+      const z=u(1);
+      const start=s.crack+.32*u(2);
+      const at=max(start+.34,s.at-.66+u(3)*1.87+.13*sin(y));
+      const high=s.lift===null && u(4)>.87;
+      const lift=high ? 311+40*u(5) : 26+u(5)**1.55*(s.i<7?127:75);
+      const rise=Math.sqrt(lift/615)*(.83+.29*u(6));
+      bits.push({x:s.x+(x+k+.5)*unit,y:s.y+(y+.5)*unit,
+        unit,z,start,at,lift,rise,dx:(u(7)-.5)*(52+lift*.43)+s.lean*.42,
+        spin:2*PI*u(8), freq:.73+.82*u(9), drift:23+u(10)*49,
+        ch:shards[floor(u(11)*shards.length)], born:s.crack,
+        size:12+z*z*18, speed:.055+.074*z+.017*u(12)});
+    }
+  }
+  function scatter(c,t,h){
+    if(t<bits[0].born || t>35)return;
+    const base=firstLine(h), bottom=600+h/2;
+    c.save();
+    c.fillStyle='#fff';
+    for(const p of bits){
+      if(t<p.born)continue;
+      const t0=t-p.at;
+      const u=clamp(t0/p.rise);
+      const a=max(0,t0-p.rise);
+      const fall=h*p.speed*(a-.30*(1-Math.exp(-a/.30)));
+      const crouch=2.8*ramp(t0,-.107,0);
+      const y=base+p.y+mix(crouch,-p.lift,1-(1-u)**2)+fall;
+      if(y>bottom+32 || y<bottom-h-32)continue;
+      const x=p.x+p.dx*ease(u)+ramp(a,0,.62)*p.drift*(cos(p.spin+a*p.freq)-cos(p.spin));
+      const open=ramp(t,p.start,p.start+.23);
+      if(open<1){
+        c.globalAlpha=1-open;
+        c.fillRect(x-p.unit/2,y-p.unit/2,p.unit+.14,p.unit+.14);
+      }
+      if(open>0){
+        const alpha=mix(1,.32+.65*p.z,ramp(t0,.16,.99))*(1-.5*ramp(t,19,23));
+        const size=mix(p.unit*1.52,p.size,ramp(t0,-.045,.4));
+        symbol(c,p.ch,x,y,size,alpha*open);
+      }
+    }
+    c.restore();
+  }
+
   const lastJump=max(...seeds.map(s=>s.birth));
   const apex=(s,h)=>s.lift===null ? 600-h/2-62 : firstLine(h)+s.y-s.lift;
   function title(c,t,h){
@@ -687,7 +804,7 @@
     for(const s of seeds){
       const {i,at:launch,rise,lead,dip,lean}=s;
       const ch=i<7?a[i]:b[i-7];
-      if(!ch || t>=s.birth)continue;
+      if(!ch || t>=s.birth || (s.cells && t>=s.crack))continue;
       let [x,y,size]=home(i,t);
       const age=t-launch;
       if(age>=-lead && age<0){
@@ -726,13 +843,12 @@
   function snow(c,t,w,h,near){
     if(t<seeds[0].birth)return;
     const top=600-h/2, left=480-w/2;
-    const portrait=ramp(t,40.5,41.8)-ramp(t,43.1,44);
     const signing=ramp(t,54.7,55.55);
     function flake(ch,x,y,size,alpha){
       const center=1-ramp(abs(x-480),263,353);
-      const face=portrait*center*ramp(y,284,390)*(1-ramp(y,1047,1140));
+      const inside=ramp(t,19.8,24)*center*ramp(y,284,390)*(1-ramp(y,1047,1140));
       const titles=signing*(1-ramp(min(abs(y-52),abs(y-1143)),46,94));
-      symbol(c,ch,x,y,size,alpha*(1-.98*face)*(1-.96*titles));
+      symbol(c,ch,x,y,size,alpha*(1-.67*inside)*(1-.96*titles));
     }
     const frontFade=1-.70*ramp(t,20,25)+.27*ramp(t,52,57);
     c.save(); c.fillStyle='#fff';
@@ -743,6 +859,7 @@
       if(age<0)continue;
       const period=18-9*z;
       const firstPass=age<period+.78;
+      if(s.cells && firstPass)continue;
       const a=max(0,age-.78);
       const u=firstPass ? age/(period+.78) : (a/period)%1;
       // Знак и снежинка встречаются в одной точке с нулевой скоростью.
@@ -831,7 +948,10 @@
     if(!frame)frame=sheet(2);
     const c=sheet();
     let rows;
-    if(id===2) rows=window.makeAmir();
+    if(id===2){
+      const background=window.makePanel(2);
+      rows=window.makeAmir().map((row,r)=>row.map((v,i)=>v??background[r][i]));
+    }
     else if(id===4) rows=window.makeFir();
     else rows=window.makePanel(id);
     for(let r=0;r<N;r++){
@@ -839,9 +959,7 @@
       if(row.length!==length(r))throw Error('Неверная ширина строки '+r);
       for(let i=0;i<ribbon(r);i++){
         const s=r*300+i;
-        const v=row[i] || (id===2 && i<row.length ?
-          {ch:'.:-+'[s%4],color:'#10141a'}:
-          {ch:'#+*x%o'[floor(random(s)*6)],color:['#798fa0','#dfaf64','#8a2335'][s%3]});
+        const v=row[i] ?? {ch:'#+*x%o'[floor(random(s)*6)],color:['#798fa0','#dfaf64','#8a2335'][s%3]};
         if(id===4 && v.lit)lights.push({i,r,v,phase:6.28*random(s),speed:2+floor(3*random(s+710))});
         paint(c,i,r,v.ch,v.color);
       }
@@ -858,17 +976,20 @@
       paint(c,p.i,p.r,on?p.v.alt||p.v.ch:p.v.ch,on?p.v.lit:p.v.color);
     }
   }
-  // Каждая лента имеет свою последовательность фрагментов и свой пробег
-  // между совпадениями. Общие рисунки выстраиваются прямо на ходу.
-  const syncSpeed=22, half=.24, rampTime=.10;
-  const accelerate=(u,d=rampTime)=>u<=0?0:u<d?u*u/(2*d):u-d/2;
+
+  // Скорость ленты постоянна до отключения её двигателя. Для каждого
+  // рисунка вычисляем, где его разместить на ленте с этой скоростью.
+  // Строки рисунка совпадут на один миг, не меняя темпа.
   function belt(r){
     const n=length(r);
     const rand=id=>random(r*157+id+273);
-    const distance=i=>round(mix(max(118,n+17),max(174,n+49),rand(i)));
-    const a=distance(1), b=distance(2), dt=stop(r)-times[2];
-    const end=max(n+12,round((dt-coast/2)*(16+12*rand(3))));
-    const origin=[0,a,a+b,a+b+end];
+    const travelTime=stop(r)-times[0]-coast/2;
+    const minStep=min(times[1]-times[0],times[2]-times[1],stop(r)-times[2]-coast/2);
+    const lower=max(13,(n+12)/minStep);
+    const distance=round(travelTime*mix(lower,39,rand(83)));
+    const speed=distance/travelTime;
+    const origin=times.map(t=>round((t-times[0])*speed));
+    origin.push(distance);
     const pieces=[];
     // Между совпадениями подмешиваем кусочки других узоров в разном порядке.
     function fill(x,to){
@@ -887,42 +1008,17 @@
       prev=x+n;
       pieces.push({x,to:prev,id:[0,1,2,4][i],start:0});
     }
-    function between(t,i){
-      const duration=times[i+1]-times[i];
-      const u=t-times[i];
-      const out=4+36*rand(50+i);
-      const into=44-out+6*(rand(60+i)-.5);
-      const margin=half+rampTime/2;
-      const side=1.27;
-      const middle=(origin[i+1]-origin[i]-2*syncSpeed*margin-side*(out+into))/(duration-2*(margin+side));
-      const change=duration-half-rampTime;
-      return origin[i]+syncSpeed*u
-        +(out-syncSpeed)*accelerate(u-half)
-        +(middle-out)*accelerate(u-half-side)
-        +(into-middle)*accelerate(u-change+side)
-        +(syncSpeed-into)*accelerate(u-change);
-    }
     function position(t){
-      if(t<=times[0]){
-        const u=times[0]-t;
-        return -syncSpeed*u-(5+34*rand(7)-syncSpeed)*accelerate(u-half);
-      }
-      if(t<=times[1])return between(t,0);
-      if(t<=times[2])return between(t,1);
-      if(t>=stop(r))return origin[3];
-      const u=t-times[2], out=4+36*rand(9);
-      const margin=half+rampTime/2, side=1.32;
-      const run=(end-syncSpeed*margin-out*side)/(dt-margin-side-coast/2);
-      return origin[2]+syncSpeed*u+(out-syncSpeed)*accelerate(u-half)
-        +(run-out)*accelerate(u-half-side)-run*accelerate(t-motorOff(r),coast);
+      if(t<=motorOff(r))return (t-times[0])*speed;
+      const left=max(0,stop(r)-t);
+      return distance-speed*left*left/(2*coast);
     }
-    return {pieces,position};
+    return {pieces,position,speed};
   }
   const belts=Array.from({length:N},(_,r)=>belt(r));
   function reels(c,t){
     if(t<shown(0))return;
     if(t>44)twinkle(t);
-    const portrait=ramp(t,41.69,42.14)-ramp(t,42.66,43.11);
     frame.clearRect(0,0,frame.canvas.width,N*ch);
     for(let r=0;r<N;r++){
       if(t<shown(r))break;
@@ -932,14 +1028,12 @@
       const len=length(r), y=r*ch, travel=position(t);
       const pos=round(travel), shift=round((travel-pos)*cw);
       const dx=(N-window.firRadius(r))*cw+shift;
-      const alpha=ramp(t,shown(r),shown(r)+.17);
+      frame.globalAlpha=ramp(t,shown(r),shown(r)+.17);
       // Копируем только целые знаки, ровно len штук даже на стыках.
       for(const p of pieces){
         if(p.to<=pos)continue;
         if(p.x>=pos+len)break;
         const x=max(pos,p.x), count=min(p.to,pos+len)-x;
-        const light=p.id===2 ? .16+.84*portrait : p.mixed ? 1-.96*portrait : 1;
-        frame.globalAlpha=alpha*light;
         // Лента въезжает слева. Меняются границы среза, а не сами буквы.
         const source=p.start+p.to-x-count;
         const dest=pos+len-x-count;
@@ -1026,6 +1120,7 @@
     for(let i=0;i<5;i++)if(t>10+i*1.6)build(i);
     snow(c,t,w,h,false);
     title(c,t,h);
+    scatter(c,t,h);
     fireworks(c,t);
     reels(c,t);
     snow(c,t,w,h,true);
