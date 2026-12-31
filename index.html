@@ -36,7 +36,7 @@
 <body>
   <main><canvas aria-label="С Новым годом! Буквы превращаются в снег. На ёлке мелькают 2027, снеговик и портрет Амира. Загораются гирлянды и два сердца. Обнимаю! Амир" role="img"></canvas></main>
   <script>
-// Портрет из символов. В ряду r ровно 2r + 1 ячеек.
+// Портрет из символов. Центр каждой строки находится на оси ёлки.
 (() => {
   const rows = [
     "",
@@ -126,15 +126,15 @@
   const palette = Object.create(null);
   tones.forEach((v, i) => { palette[alphabet[i]] = 'rgb(' + v + ',' + v + ',' + v + ')'; });
   window.makeAmir = function makeAmir() {
-    return rows.map((row, r) => Array.from({ length: 2 * r + 1 }, (_, i) => {
-      const ch = row[i];
+    return rows.map((row, r) => Array.from({ length: 2 * window.firRadius(r) + 1 }, (_, i) => {
+      const ch = row[i + r - window.firRadius(r)];
       return !ch || ch === ' ' ? null : { ch, color: palette[ch] };
     }));
   };
 })();
 
 ;
-/* В строке r хранится 2r+1 печатных знаков. Звезда рисуется отдельно. */
+/* Ширина строки повторяет контуры ветвей. Звезда рисуется отдельно. */
 (() => {
   'use strict';
   const { abs, sin, cos, sqrt, PI, floor, round, min, max } = Math;
@@ -142,12 +142,14 @@
   const font = 'Menlo, Monaco, Consolas, "Liberation Mono", monospace';
   const clamp = x => min(1, max(0, x));
   const palettes = {
-    fir: ['002d28','005638','058444','15a653','40c560','98e977','c0faac'],
+    fir: ['001817','00332a','015839','087644','13a055','47c35c','95dd72','bdeaac'],
+    spruce: ['00181c','00322a','035d46','059265','4bb882','93e4ad','dffff1'],
+    frost: ['186047','439975','76cfa3','a4e7ca','defcf4'],
+    shadow: ['040607','070d0f','0b1c21','17343d','334f5c'],
     red: ['5a0b27','950e2f','d7102f','fe2943','ff665a','ffca9b','fff1ca'],
     gold: ['854515','c77518','f0a629','ffca49','ffe97b','fff6b8','ffffe6'],
     blue: ['181865','2932a1','3456db','4b8aff','88cfff','dbf3ff','ffffff'],
     ice: ['567399','86abcc','c2e0eb','eefaff','ffffff'],
-    snow: ['1e3755','34577e','6898b2','98c8df','e3f7ff'],
     violet: ['261361','482ba1','7b52da','9e82ef','d7baff','fff4ff'],
     bark: ['251310','381e11','633119','804421','a45b2a']
   };
@@ -162,6 +164,19 @@
   }
   const tone = (name, value) => colors[name][round(63*clamp(value))];
 
+  // Расстояние от ствола до края каждой ветки в клетках.
+  // После широкой лапы виден отступ до следующего яруса.
+  const widths = [
+     0, 2, 3, 5, 6, 8, 9,11,14,17,19,17,    // 0–11
+    11,12,14,16,18,21,23,26,29,31,27,       // 12–22
+    19,21,22,25,27,30,33,36,40,43,40,       // 23–33
+    28,30,32,35,38,41,44,48,52,56,53,47,    // 34–45
+    37,39,42,45,48,52,56,60,65,68,65,59,    // 46–57
+    49,51,54,58,61,65,69,73,77,80,78,73,    // 58–69
+    68,68,67,66,66,66,66,66,65,30,21        // 70–80
+  ];
+  window.firRadius = r => widths[r];
+
   window.makeFir = function makeFir() {
     // Собственная последовательность сохраняет рисунок между запусками.
     let seed = 2277;
@@ -170,75 +185,95 @@
       return seed/4294967296;
     };
     const pick = bag => bag[floor(rnd()*bag.length)];
-    const rows = Array.from({length:81},(_,r) => new Array(2*r+1));
-    // x отсчитывается от оси дерева. Вне треугольника ничего не рисуем.
+    const rows = widths.map(w => new Array(2*w+1));
+    // x отсчитывается от оси дерева. Знаки за концами веток пропускаем.
     function put(x,r,ch,hue,lum,glint=0,alt='*') {
-      if(r<0 || r>80 || abs(x)>r) return;
+      if(r<0 || r>80 || abs(x)>widths[r]) return;
       const cell = {ch,color:tone(hue,lum)};
       if(glint>0) {
         cell.lit=tone(hue,lum+glint);
         cell.alt=alt;
       }
-      rows[r][r+x]=cell;
+      rows[r][widths[r]+x]=cell;
     }
 
-    // Край яруса немного провисает спереди. Соседние ветки заслоняют
-    // друг друга, поэтому у основания каждого яруса тёмная полоса.
-    const tiers = [11,19,29,40,52,65,75,84];
-    function edge(x,base) {
-      const u=x/base;
-      return base - min(6,base*.22)*u*u
-        + .63*cos(x*.43+base) + .36*sin(x*1.14+base*.9);
+    // Высота внешней ветки, размах, провисание к середине, сдвиг веточек.
+    const tiers = [[10,19,4,0],[21,31,5,1.3],[32,43,6,.42],
+                   [43,56,7,2.1],[55,68,8,1.4],[67,80,9,.2]];
+    const last=tiers.length-1;
+    function edge(x,j) {
+      const [y,span,drop,phase]=tiers[j];
+      const u=abs(x)/span, z=sqrt(max(0,1-u*u));
+      const d=min(1,span/38);
+      // Кончики отдельных лап еловой ветви повернуты к зрителю.
+      const ridge=cos(.42*x+phase+.38*sin(.14*x));
+      const fringe=d*(1.12*ridge+.36*sin(1.09*x+phase)+.25*sin(2.5*x));
+      return y+drop*(.47*z+.53*z*z)+fringe+.48;
     }
     function tree(x,r) {
-      const u=x/max(1,r);
-      let tier=0;
-      while(tier<tiers.length-1 && r>edge(x,tiers[tier])) tier++;
-      const top=tier===0 ? -1 : edge(x,tiers[tier-1]);
-      const tip=edge(x,tiers[tier]), level=clamp((r-top)/(tip-top));
-      const branch=cos(.42*x - (r-tip)*u*.42+tiers[tier]);
-      const needle=sin(1.37*x - (r-tip)*u*.82 + tier);
-      const f=clamp((r-abs(x))*.31+.09+.8*level);
-      const sun=clamp(.74-.33*u-.19*u*u);
-      const needles=cos((x-(r-tip)*u*.5)*.81+level*3.1);
-      let light=.105+.40*level+.21*sun+.135*branch+.072*needle+.05*needles+.16*(rnd()-.5);
-      light*=.45+.55*f;
-      const glyph = tip-r<.95 ? pick('vVY*+^') :
-        rnd()<.21 ? (x<0 ? '/' : '\\') : pick('Y*W%+xvX7#o*#V##@W');
-      if(r>2 && rnd()<.036) {
+      let j=0;
+      while(j<=last && (abs(x)>tiers[j][1] || r>edge(x,j))) j++;
+      if(j>last) {
+        // Между подарками еле заметна тень на сугробе.
+        const level=1-abs(r-(77+.86*sin(x*.11)+.54*cos(x*.33)))/2.8;
+        if(level>0) put(x,r,pick('..,^~-==:.'),'shadow',.3+.42*level+.26*rnd());
+        else put(x,r,pick('.,:.'),'shadow',.2+.22*rnd());
+        return;
+      }
+      const [,span,,phase]=tiers[j];
+      const u=x/span;
+      const front=sqrt(max(0,1-u*u));
+      const lip=edge(x,j), gap=lip-r;
+      const prior=j===0 ? -3 : edge(x,j-1);
+      const above=j>0 && abs(x)<=tiers[j-1][1];
+      const distance=above ? r-prior : 20;
+      const branch=cos(.42*x + phase + .38*sin(.14*x) + gap*u*.49);
+      const curl=cos(.9*x-.98*gap+.32*sin(u*3.2));
+      const needle=sin(1.91*x+gap*.79+phase);
+      const fromTop=clamp((r-prior+1)/max(1,lip-prior+1));
+      const lighting=.54+.25*front-.26*u;
+      const f=clamp(.36+fromTop*.66);
+      const shadow=.16+.84*clamp((distance-.7)/3.6);
+      const rim=widths[r]-abs(x);
+      let shade=.082+(.24+.43*f)*lighting+.145*branch+.064*curl+.047*needle+.2*(rnd()-.5);
+      if(rim<2)shade+=.14;
+      shade*=shadow;
+      if(gap<.9) shade+=.068;
+      const green=(j%2 ? 0 : .1)+rnd()>.88 ? 'spruce':'fir';
+      const outward=x<0 ? '/' : '\\';
+      const glyph=gap<1 ? pick('vVY*+^') :
+        rnd()<.24 ? outward : pick('Y*W%+xvX7#o*#V##@W');
+      // Белёсые иголки группируются ближе к кончикам.
+      const snow = gap<1.61 && (branch>.06 || abs(u)>.81) && rnd()<.81;
+      if(snow || (rim<=1 && j>0 && rnd()<.52)) {
+        put(x,r,pick('*^^+vY#'),'frost',.48+.38*rnd());
+      } else if(r>2 && distance>1.3 && rnd()<.035) {
         put(x,r,pick('+o*'),rnd()<.63?'gold':'ice',.47+.12*rnd(),.39,pick('*@'));
       } else {
-        put(x,r,glyph,'fir',light);
+        put(x,r,glyph,green,shade);
       }
     }
-
-    // Сугроб остаётся частью треугольной сетки.
-    for(let r=0;r<=80;r++) for(let x=-r;x<=r;x++) {
-      const boundary = 75.5 - 4.7*(x/80)**2 + .75*sin(x*.14)+.46*cos(x*.41);
-      if(r<boundary) tree(x,r);
-      else {
-        const d=(80-r)/(81-boundary);
-        const lum=.19+.48*d+.115*cos(.19*x+r*.49)+.11*rnd();
-        const ch=r-boundary<1 ? pick('~-+^=') : pick('.,.---~.:_+o=*o');
-        put(x,r,ch,'snow',lum,rnd()<.012 ? .47 : 0);
-      }
+    for(let r=0;r<=80;r++) {
+      for(let x=-widths[r];x<=widths[r];x++) tree(x,r);
     }
-    for(let r=73;r<=77;r++) for(let x=-7;x<=7;x++) {
+    for(let r=75;r<=78;r++) for(let x=-7;x<=7;x++) {
       put(x,r,pick('||#H%'),'bark',.48+.32*cos(.7*x)+.12*rnd());
     }
 
-    // Золотая цепочка огибает крону. По нижнему краю идут подвески.
-    for(const [left,right] of [[7,10],[16,21],[26,32],[37,45],[49,58],[62,71]]) {
+    // Гирлянда провисает между ветвями сильнее в середине, где
+    // объёмная крона выдаётся вперёд. Миниатюрные подвески через пять знаков.
+    const curves = [
+      [13,17,8,10,1.4],[19,27,16,21,3.3],[27,38,27,32,3.7],
+      [36,51,38,43,4.0],[47,62,50,56,4.8],[60,72,62,68,4.4]
+    ];
+    for(const [left,right,y0,y1,sag] of curves) {
       for(let x=-left;x<=right;x++) {
         const a=(x+left)/(left+right);
-        const y=left+(right-left)*a+4*a*(1-a)*min(2.08,left*.09)
-                  +.21*sin(x*.55)+.51*sin(3*PI*a);
-        const r=round(y);
-        const n=x+left;
-        if(left===62 && x>65) continue;
+        const y=y0+(y1-y0)*a + 4*a*(1-a)*sag + .24*sin(x*.48)+.62*sin(3*PI*a);
+        const r=round(y), n=x+left;
         const lamp=n%5===0;
         put(x,r,lamp ? '@' : pick('o*#o#'),'gold',.57+.19*rnd(),lamp ? .27 : 0,'*');
-        if(n%5===1) put(x,r+1,'*','gold',.3,.51,'o');
+        if(n%5===1) put(x,r+1,'*','gold',.27,.51,'o');
         else if(n%5===4) put(x,r+1,'+','gold',.32,.42,'*');
         else if(n%5===0) put(x,r+1,'o','gold',.49,.4,'@');
       }
@@ -264,12 +299,12 @@
       }
     }
     for(const [x,r,rad,k] of [
-      [0,5,2.6,0],[-7,13,3.8,0],[6,16,3.1,1],
-      [-16,21,3.7,1],[-5,25,4.7,0],[11,26,3.8,1],[22,27,3,0],
-      [-24,32,4.5,0],[-10,36,3.8,1],[6,38,5.3,0],[24,38,4.5,1],
-      [-35,43,3.9,1],[-20,47,5.2,0],[-2,50,4.6,1],[16,51,5,0],[34,52,4.1,1],[43,51,3.6,0],
-      [-43,55,5.1,0],[-26,59,4.4,1],[-8,62,5.2,0],[10,63,4.4,1],[26,64,5.6,0],[41,63,4.6,1],[53,63,4.1,0],
-      [-35,70,4.7,0],[-26,72,3.6,1],[28,73,3.6,1],[39,73,3.9,0]
+      [0,5,2.7,0],[-8,16,3.8,0],[6,18,3.6,1],
+      [-18,27,3.6,1],[-3,29,5.1,0],[16,28,4.2,1],
+      [-27,37,4.3,0],[-15,40,3.6,1],[9,40,5.5,0],[29,37,4.6,1],
+      [-36,48,4.1,1],[-16,51,5.6,0],[3,52,4.4,1],[30,51,5.3,0],
+      [-45,59,5.4,0],[-24,62,4.8,1],[-3,64,5.8,0],[20,63,4.5,1],[44,61,5.7,0],
+      [-33,71,4.7,0],[32,72,4.2,0]
     ]) ball(x,r,rad,k ? 'gold' : 'red');
 
     // У коробок отдельные крышки, боковая грань и банты.
@@ -347,33 +382,34 @@
   'use strict';
   const { abs, sin, cos, sqrt, PI, floor, round, hypot, min, max } = Math;
   const tau = 2*PI;
+  const radius=r=>window.firRadius(r);
   function panel(which) {
     let seed = 12027 + which;
     const random = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
     const pick = bag => bag[floor(random()*bag.length)];
 
     // Ряды заполняются до краёв, даже между рисунками нет пробелов.
-    const rows = Array.from({length:81},(_,r)=>Array.from({length:2*r+1},(_,i)=>{
-      const x=abs(i-r);
+    const rows = Array.from({length:81},(_,r)=>Array.from({length:2*radius(r)+1},(_,i)=>{
+      const x=abs(i-radius(r));
       const wave=(2*r+x)%18;
-      const edge=x===r;
+      const edge=x===radius(r);
       const band = wave<2 || wave===9;
       const bg=which===3?['#1b2433','#212d40','#2c3442']:['#20334b','#2d4359','#365067'];
       return {
-        ch:edge ? (i>r?'\\':'/') : band ? pick('x*+:') : pick('.:-+=ov'),
+        ch:edge ? (i>radius(r)?'\\':'/') : band ? pick('x*+:') : pick('.:-+=ov'),
         color:edge?'#708499':band?bg[2]:pick(bg)
       };
     }));
     // Рисунки смещены вниз. В верхних рядах остаётся узор.
     function letter(x,y,ch,color,size=17) {
       const px=480+(x-480)*(which===0 ? .524 : .598);
-      const py=which===0 ? (y>800 ? 518+.49*y : 475+.47*y) : 363+.601*y;
-      const r=round((py-208)/10.85), i=r+round((px-480)/5.5);
-      if(r<0||r>=rows.length||i<0||i>2*r) return;
+      const py=which===0 ? (y>800 ? 555+.486*y : 475+.47*y) : 363+.601*y;
+      const r=round((py-208)/10.85), i=radius(r)+round((px-480)/5.5);
+      if(r<0||r>=rows.length||i<0||i>2*radius(r)) return;
       rows[r][i]={ch,color};
     }
     for(let r=0;r<81;r++){
-      const n = r*2+1;
+      const n = rows[r].length;
       for(let j=0;j<1+floor(n/42);j++) {
         const i=floor(random()*n);
         if(random()>.46) rows[r][i]={ch:pick('.*+'),color:pick(['#6a8a99','#91abbd','#4e7187'])};
@@ -428,8 +464,8 @@
           if(digit[y>>1][floor(x/3)]==='0')continue;
           const white=(x+2*y)%18<8;
           const k=depth ? .03 : .81+.06*cos(.76*x)+.09*cos(.38*y);
-          const row=46+y+depth;
-          const col=row-46+i*24+x+depth;
+          const row=50+y+depth;
+          const col=radius(row)-46+i*24+x+depth;
           if(col>=0 && col<rows[row].length)rows[row][col]={
             ch:pick('8@#MW'),color:(white?snow:reds)[round(4*k)]
           };
@@ -490,7 +526,7 @@
       // Жаккардовый узор заполняет промежутки между сюжетами.
       const sets=[snow,reds,snow,gold];
       for(let r=0;r<=80;r++) for(let i=0;i<rows[r].length;i++){
-        const x=abs((i-r+110)%20-10), y=abs(r%10-5), d=x+2*y;
+        const x=abs((i-radius(r)+110)%20-10), y=abs(r%10-5), d=x+2*y;
         const palette=sets[floor(r/10)%4];
         if(y===5 || abs(d-8)<2 || (x%10<2 && y<2) || d===4){
           rows[r][i]={ch:pick(y===5?'-=+':'x*#o'),color:palette[1+round(2*random())]};
@@ -498,8 +534,8 @@
       }
     }
     // Снежная вышивка у макушки.
-    if(which!==2) for(let r=0;r<20;r++)for(let i=0;i<=2*r;i++){
-      const x=abs(i-r),y=abs(r-12);
+    if(which!==2) for(let r=0;r<20;r++)for(let i=0;i<=2*radius(r);i++){
+      const x=abs(i-radius(r)),y=abs(r-12);
       if(x===0 || y===0 && x<10 || x===2*y && y<4 || (x===4 || x===7) && y===1){
         rows[r][i]={ch:x===0 && y===0?'@':pick('x*+'),color:snow[1+round(3*random())]};
       }
@@ -751,10 +787,10 @@
     c.restore();
   }
 
-  // 81 лента. Ряд с номером r занимает ровно 2*r+1 клеток всегда.
+  // 81 лента. Длину ряда задаёт ширина веток на соответствующей высоте.
   // Вращается содержимое клеток, сами границы ёлки не меняются.
   const N=81, cw=6, ch=12, full=2*N-1;
-  const length=r=>2*r+1;
+  const length=r=>2*window.firRadius(r)+1;
   const ribbon=r=>max(45,length(r));
   const times=[29,35.65,42.4];
   const shown=r=>19.8+r*.081;
@@ -765,9 +801,9 @@
   const stop=r=>motorOff(r)+coast;
   const pages=[],lights=[];
   let frame;
-  function sheet(){
+  function sheet(padding=0){
     const a=document.createElement('canvas');
-    a.width=full*cw; a.height=N*ch;
+    a.width=(full+padding)*cw; a.height=N*ch;
     const c=a.getContext('2d');
     c.font=font(11); c.textAlign='center'; c.textBaseline='middle';
     return c;
@@ -778,7 +814,7 @@
   }
   function build(id){
     if(pages[id])return;
-    if(!frame)frame=sheet();
+    if(!frame)frame=sheet(2);
     const c=sheet();
     let rows;
     if(id===2) rows=window.makeAmir();
@@ -817,7 +853,7 @@
     const rand=id=>random(r*157+id+273);
     const distance=i=>round(mix(max(118,n+17),max(174,n+49),rand(i)));
     const a=distance(1), b=distance(2), dt=stop(r)-times[2];
-    const end=round((dt-coast/2)*(16+12*rand(3)));
+    const end=max(n+12,round((dt-coast/2)*(16+12*rand(3))));
     const origin=[0,a,a+b,a+b+end];
     const pieces=[];
     // Между совпадениями подмешиваем кусочки других узоров в разном порядке.
@@ -873,12 +909,15 @@
     if(t<shown(0))return;
     if(t>44)twinkle(t);
     const portrait=ramp(t,41.69,42.14)-ramp(t,42.66,43.11);
-    frame.clearRect(0,0,full*cw,N*ch);
+    frame.clearRect(0,0,frame.canvas.width,N*ch);
     for(let r=0;r<N;r++){
       if(t<shown(r))break;
       const {pieces,position}=belts[r];
-      const len=length(r), y=r*ch, dx=(N-1-r)*cw;
-      const pos=floor(position(t)+1e-7);
+      // Дробный сдвиг делает последние сантиметры движения плавными.
+      // Поля по краям холста позволяют сохранить все знаки в кадре.
+      const len=length(r), y=r*ch, travel=position(t);
+      const pos=round(travel), shift=round((travel-pos)*cw);
+      const dx=(N-window.firRadius(r))*cw+shift;
       const alpha=ramp(t,shown(r),shown(r)+.17);
       // Копируем только целые знаки, ровно len штук даже на стыках.
       for(const p of pieces){
@@ -893,7 +932,7 @@
         frame.drawImage(pages[p.id],source*cw,y,count*cw,ch,dx+dest*cw,y,count*cw,ch);
       }
     }
-    c.drawImage(frame.canvas,480-full*5.5/2,208-10.85/2,full*5.5,N*10.85);
+    c.drawImage(frame.canvas,480-(full+2)*5.5/2,208-10.85/2,(full+2)*5.5,N*10.85);
     if(t>=stop(0)){
       c.save();
       const f=ramp(t,stop(0),stop(0)+.78);
@@ -939,18 +978,29 @@
     }
     c.restore();
   }
+  // Цвета шаров, хвои, снега и золотой гирлянды.
+  const festive=['#ff5e65','#ffe79c','#7ce590','#fff6db','#ff6569','#73dfa2','#ffd46e','#fff8e4'];
+  function coloredLine(c,text,n,y,step,offset){
+    let j=offset;
+    for(let i=0;i<n;i++){
+      if(text[i]===' ')continue;
+      c.fillStyle=festive[j++%festive.length];
+      terminal(c,text[i],480+(i-(text.length-1)/2)*step,y,step);
+    }
+  }
   function closing(c,t){
     if(t<55.55)return;
     c.save();
     c.fillStyle='#fff';
     c.globalAlpha=ramp(t,55.55,56.45);
     const phrase=first+' '+second;
-    for(let i=0;i<phrase.length;i++)terminal(c,phrase[i],480+(i-6.5)*55,46,55);
+    coloredLine(c,phrase,phrase.length,46,55,0);
     const age=t-56.78;
     if(age>=0){
       const step=52;
       const typed=min(signature.length,floor(age/.145));
-      for(let i=0;i<typed;i++)terminal(c,signature[i],480+(i-6)*step,1138,step);
+      coloredLine(c,signature,typed,1138,step,3);
+      c.fillStyle='#ffedcd';
       if(age<2.48 && age%.67<.52)cursor(c,480+(typed-6.49)*step,1138,step);
     }
     c.restore();
